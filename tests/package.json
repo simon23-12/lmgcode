@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node backend.mjs && node replay.mjs",
+    "test": "node backend.mjs && node report.mjs && node replay.mjs",
     "sammeln": "node sammler.mjs"
   },
   "devDependencies": {

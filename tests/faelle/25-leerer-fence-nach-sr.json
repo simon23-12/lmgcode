@@ -1,0 +1,32 @@
+{
+  "titel": "Leerer Codeblock mit Dateinamen nach dem SEARCH/REPLACE — Änderung darf nicht zurückgerollt werden",
+  "quelle": "Unterricht 2026-12-01, Gemini 3.5 Flash Lite: dreimal '✓ Stelle(n) aktualisiert' plus '⚠ übersprungen (1 von 352 Zeilen)', die Änderung kam nie an. Genaues Antwortformat nachgestellt, nicht mitgeschnitten.",
+  "dateien": {
+    "Informatik Quiz 27.11.2026.html": "<!DOCTYPE html>\n<html>\n<body>\n<div id=\"legende\">\n<p>🌀 Spirale</p>\n</div>\n<p>Frage 0</p>\n<p>Frage 1</p>\n<p>Frage 2</p>\n<p>Frage 3</p>\n<p>Frage 4</p>\n<p>Frage 5</p>\n<p>Frage 6</p>\n<p>Frage 7</p>\n<p>Frage 8</p>\n<p>Frage 9</p>\n<p>Frage 10</p>\n<p>Frage 11</p>\n<p>Frage 12</p>\n<p>Frage 13</p>\n<p>Frage 14</p>\n<p>Frage 15</p>\n<p>Frage 16</p>\n<p>Frage 17</p>\n<p>Frage 18</p>\n<p>Frage 19</p>\n<p>Frage 20</p>\n<p>Frage 21</p>\n<p>Frage 22</p>\n<p>Frage 23</p>\n<p>Frage 24</p>\n<p>Frage 25</p>\n<p>Frage 26</p>\n<p>Frage 27</p>\n<p>Frage 28</p>\n<p>Frage 29</p>\n<p>Frage 30</p>\n<p>Frage 31</p>\n<p>Frage 32</p>\n<p>Frage 33</p>\n<p>Frage 34</p>\n<p>Frage 35</p>\n<p>Frage 36</p>\n<p>Frage 37</p>\n<p>Frage 38</p>\n<p>Frage 39</p>\n</body>\n</html>"
+  },
+  "aktiv": "Informatik Quiz 27.11.2026.html",
+  "modell": "geminiflashlite35",
+  "frage": "es soll da stehen, was welches Emoji darstellt",
+  "antworten": [
+    {
+      "text": "Schaue mir die Dateien an.\n\n```Informatik Quiz 27.11.2026.html\n<<<<<<< SEARCH\n<p>🌀 Spirale</p>\n=======\n<p>🌀 Spirale = Schizophrenie</p>\n>>>>>>> REPLACE\n```\n```Informatik Quiz 27.11.2026.html\n```\n\nLegende ergänzt."
+    }
+  ],
+  "erwartet": {
+    "dateien": {
+      "Informatik Quiz 27.11.2026.html": {
+        "enthaelt": [
+          "Spirale = Schizophrenie",
+          "Frage 39"
+        ]
+      }
+    },
+    "chatEnthaeltNicht": [
+      "übersprungen"
+    ],
+    "keineNeuenDateien": true,
+    "requests": [
+      "geminiflashlite35"
+    ]
+  }
+}

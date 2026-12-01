@@ -203,6 +203,25 @@
       font-size: 12px; padding: 3px 6px; border-radius: 3px; }
     #clear-chat-btn:hover { color: var(--text); background: rgba(255,255,255,0.07); }
 
+    #report-btn { background: none; border: none; color: var(--text-dim); cursor: pointer;
+      font-size: 12px; padding: 3px 6px; border-radius: 3px; }
+    #report-btn:hover { color: var(--text); background: rgba(255,255,255,0.07); }
+    .meldelink { margin-left: 6px; color: var(--accent); cursor: pointer; text-decoration: underline; white-space: nowrap; }
+    #report-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: flex;
+      align-items: center; justify-content: center; z-index: 1000; }
+    #report-box { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+      width: min(440px, 92vw); padding: 18px 20px; font-size: 13px; line-height: 1.5; }
+    #report-box h3 { font-size: 15px; margin: 0 0 8px; }
+    #report-box p { margin: 0 0 10px; }
+    #report-box .dim { color: var(--text-dim); font-size: 12px; }
+    #report-box textarea { width: 100%; box-sizing: border-box; min-height: 70px; resize: vertical; background: transparent;
+      color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; font: inherit; }
+    #report-box .knoepfe { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    #report-box button { border: 1px solid var(--border); background: none; color: var(--text); border-radius: 4px;
+      padding: 5px 12px; cursor: pointer; font: inherit; }
+    #report-box button.senden { background: var(--accent); border-color: var(--accent); color: #fff; }
+    #report-box button:disabled { opacity: 0.6; cursor: default; }
+
     #add-agent-btn { background: none; border: none; color: var(--text-dim); cursor: pointer;
       font-size: 12px; padding: 3px 6px; border-radius: 3px; }
     #add-agent-btn:hover { color: var(--text); background: rgba(255,255,255,0.07); }
@@ -437,6 +456,9 @@
           </div>
           <button id="undo-btn" title="Letzte KI-Änderung rückgängig machen">
             <i class="fa-solid fa-rotate-left"></i> Undo
+          </button>
+          <button id="report-btn" title="Fehler melden — schickt die letzte Frage samt Antwort an die Entwickler">
+            <i class="fa-solid fa-bug"></i>
           </button>
           <button id="add-agent-btn" title="Neuen Agenten spawnen">
             <i class="fa-solid fa-plus"></i>
@@ -1646,6 +1668,14 @@ function sysMsgHtml(html) {
   const d = document.createElement('div');
   d.className = 'chat-msg system';
   d.innerHTML = html;
+  // Bei jeder Warnung das Melden anbieten — so kommen Fehler aus dem Unterricht an.
+  if (/^\s*⚠/.test(d.textContent)) {
+    const a = document.createElement('a');
+    a.className = 'meldelink';
+    a.textContent = 'Melden?';
+    a.onclick = () => oeffneBugreport();
+    d.appendChild(a);
+  }
   pane.appendChild(d);
   scrollMsgs();
 }
@@ -3343,6 +3373,96 @@ async function fetchStream(builtPrompt, modelKey, onStreamStart, onSRDetected, a
   };
 }
 
+// ── Bugreport ───────────────────────────────────────────────────────────────
+// Jede Frage schneidet mit, was für einen Replay-Fall nötig ist (Projekt vorher,
+// Verlauf, rohe Antwort). Gesendet wird nur, wenn der Schüler es im Dialog bestätigt.
+function starteLauf(agent, frage) {
+  const dateien = {};
+  let summe = 0;
+  const reihenfolge = Object.keys(vfs).sort((a, b) => openTabs.includes(b) - openTabs.includes(a));
+  for (const p of reihenfolge) {
+    const f = vfs[p];
+    if (!f || f.binary || typeof f.content !== 'string') continue;
+    if (summe + f.content.length > 300000) continue;
+    dateien[p] = f.content;
+    summe += f.content.length;
+  }
+  const lauf = {
+    zeit: new Date().toISOString(), frage, dateien, offen: openTabs.slice(), aktiv: activeTab,
+    verlauf: agent.chatHistory.slice(-10).map(m => ({ ...m })), modell: null, versuche: [], antwort: null,
+    // Nur System-Meldungen zählen — die Tipp-Anzeige verschwindet wieder und verschöbe den Index.
+    msgStart: agent.messagesEl.querySelectorAll('.chat-msg.system').length,
+  };
+  agent.letzterLauf = lauf;
+  return lauf;
+}
+
+function baueReportFall(agent, beschreibung) {
+  const l = agent.letzterLauf;
+  const meldungen = [...agent.messagesEl.querySelectorAll('.chat-msg.system')].slice(l.msgStart)
+    .map(d => d.textContent.replace(/\s*Melden\?\s*$/, '').trim());
+  const nachher = {};
+  for (const p of Object.keys(vfs)) {
+    if (!vfs[p].binary && typeof vfs[p].content === 'string' && vfs[p].content !== l.dateien[p]) nachher[p] = vfs[p].content;
+  }
+  // Fehlschläge vor der Antwort als Fehler-Einträge, damit der Replay dieselbe Kette durchläuft.
+  const antworten = l.versuche.map(v => v.ergebnis === 'ok' ? { text: l.antwort }
+    : { status: 503, error: v.ergebnis, retryable: true });
+  const fall = {
+    titel: beschreibung ? `Bugreport: ${beschreibung.slice(0, 80)}` : 'Bugreport aus der App',
+    quelle: `Bugreport aus der App, ${l.zeit}`,
+    dateien: l.dateien, offen: l.offen, aktiv: l.aktiv, modell: l.modell,
+    verlauf: l.verlauf, frage: l.frage, antworten, erwartet: {},
+    gemeldet: { beschreibung, meldungen, versuche: l.versuche, nachher, browser: navigator.userAgent },
+  };
+  if (JSON.stringify(fall).length > 850000) fall.gemeldet.nachher = { _hinweis: 'zu groß, weggelassen' };
+  return fall;
+}
+
+function oeffneBugreport() {
+  const agent = agents.get(activeAgentId);
+  if (!agent?.letzterLauf) { sysMsg('Noch nichts zu melden — schick erst eine Frage ab.'); return; }
+  if (document.getElementById('report-overlay')) return;
+  const l = agent.letzterLauf;
+  const overlay = document.createElement('div');
+  overlay.id = 'report-overlay';
+  overlay.innerHTML = `<div id="report-box" role="dialog" aria-modal="true" aria-labelledby="report-titel">
+    <h3 id="report-titel"><i class="fa-solid fa-bug"></i> Fehler melden</h3>
+    <p>Gesendet wird an die Entwickler von LMG Code: deine <b>letzte Frage</b>, die <b>Antwort des Modells</b>,
+      die Meldungen der App, deine <b>Projektdateien</b> und die letzten Chat-Nachrichten. Kein Name, keine Anmeldung.</p>
+    <p class="dim"></p>
+    <textarea maxlength="1000" placeholder="Was ist schiefgelaufen? (freiwillig — bitte keine Namen)"></textarea>
+    <div class="knoepfe"><button class="abbrechen">Abbrechen</button><button class="senden">Senden</button></div>
+  </div>`;
+  overlay.querySelector('.dim').textContent =
+    `Frage: „${l.frage.length > 80 ? l.frage.slice(0, 79) + '…' : l.frage}“ · ${Object.keys(l.dateien).length} Datei(en)`;
+  const schliessen = () => overlay.remove();
+  overlay.onclick = e => { if (e.target === overlay) schliessen(); };
+  overlay.addEventListener('keydown', e => { if (e.key === 'Escape') schliessen(); });
+  overlay.querySelector('.abbrechen').onclick = schliessen;
+  const senden = overlay.querySelector('.senden');
+  senden.onclick = async () => {
+    senden.disabled = true;
+    senden.textContent = 'Sende…';
+    const fall = baueReportFall(agent, overlay.querySelector('textarea').value.trim());
+    try {
+      const r = await fetch('/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fall }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      schliessen();
+      sysMsg(`Danke! Der Fehler ist gemeldet${d.nummer ? ` (#${d.nummer})` : ''}.`);
+    } catch (e) {
+      senden.disabled = false;
+      senden.textContent = 'Nochmal senden';
+      overlay.querySelector('.dim').textContent = `Hat nicht geklappt: ${e.message}`;
+    }
+  };
+  document.body.appendChild(overlay);
+  overlay.querySelector('textarea').focus();
+}
+document.getElementById('report-btn').onclick = () => oeffneBugreport();
+
 async function sendMessage() {
   const input = document.getElementById('chat-input');
   const text  = input.value.trim();
@@ -3456,9 +3576,11 @@ async function sendMessage() {
 
   const t0 = Date.now();
   const tabBeimSenden = activeTab;   // Ziel für SEARCH/REPLACE ohne Dateinamen
+  const lauf = starteLauf(agent, text);
   try {
   const selectedModel = document.getElementById('model-select').value;
   agent.model = selectedModel;
+  lauf.modell = selectedModel;
   const chain = FALLBACK_CHAINS[selectedModel] ?? FALLBACK_CHAINS[DEFAULT_MODEL];
 
   // Think → Code: For slow-thinking models on complex prompts, first fetch a plan (no code),
@@ -3512,7 +3634,9 @@ async function sendMessage() {
         const result = await fetchStream(builtPrompt, modelKey, onStreamStart, onSRDetected, agent,
           fn => { agent.cancelStream = fn; });
         agent.cancelStream = null;
-        if (result.text !== undefined) { data = result; break; }
+        lauf.versuche.push({ modell: modelKey, ergebnis: result.text !== undefined ? 'ok'
+          : result.aborted ? 'abgebrochen' : String(result.error || 'fehler').slice(0, 160) });
+        if (result.text !== undefined) { data = result; lauf.antwort = result.text; break; }
         if (result.aborted) {
           streamZielZuruecksetzen(agent);
           agent.srStreamBase = null;
@@ -3593,7 +3717,10 @@ async function sendMessage() {
         ? applySRProjekt(data.text, tabBeimSenden && vfs[tabBeimSenden] ? tabBeimSenden : activeTab, basisVon)
         : null;
       // Codeblöcke, die SEARCH/REPLACE enthalten, sind oben schon verteilt.
-      const allBlocks = sammleCodeBloecke(data.text).filter(m => !SR_MARKER.test(m[2]));
+      // Leere Blöcke (```datei.html direkt gefolgt von ```) sind nur Überschriften — als
+      // „Teil-Ausgabe" gewertet, rollten sie die Datei samt angewendetem SEARCH/REPLACE
+      // zurück (Unterricht 2026-12-01: ✓ angezeigt, Änderung nie angekommen).
+      const allBlocks = sammleCodeBloecke(data.text).filter(m => !SR_MARKER.test(m[2]) && m[2].trim() !== '');
       const abgeschnitten = ((data.text.match(/^[^\S\n]*```/gm) || []).length % 2) === 1;
       const dir = activeTab && activeTab.includes('/') ? activeTab.replace(/\/[^/]+$/, '/') : '';
       // A block is a "file block" if a filename was found (fence identifier or line before)
@@ -3700,13 +3827,16 @@ async function sendMessage() {
           const zielPfad = isActiveFile ? activeTab : (loeseHinweisPfad(blk[1], activeTab) || dir + blk[1]);
           const gabEsSchon = !!vfs[zielPfad] && (vfs[zielPfad].content || '').trim() !== '';
           const teil = partialOverwriteGuard(zielPfad, newCode, agent);
+          // Hat SEARCH/REPLACE diese Datei schon geschrieben, ist DAS der Stand, auf dem
+          // aufgebaut bzw. auf den zurückgefallen wird — nicht der vor der Antwort.
+          if (teil && srResult?.dateien.has(zielPfad)) teil.vorher = srResult.dateien.get(zielPfad).content;
           if (teil) {
             // Teil-Ausgabe muss kein Verlust sein: manche Modelle schicken den
             // geänderten Ausschnitt in einer Fence MIT Dateinamen. Erst verankern,
             // erst wenn das scheitert die Datei in Ruhe lassen.
             const verankert = bringeFragmentUnter(zielPfad, teil.vorher, newCode);
             if (verankert) {
-              merkeUndo(agent, zielPfad, teil.vorher);
+              merkeUndo(agent, zielPfad, basisVon(zielPfad));
               setzeDatei(zielPfad, verankert.content);
               lastPath = zielPfad;
               sysMsgHtml(`✓ ${verankert.count} Block/Blöcke in ${zielPfad} ${verankert.art} &nbsp;<span style="color:#4caf50">+${verankert.added}</span> <span style="color:#f44336">−${verankert.removed}</span>`);

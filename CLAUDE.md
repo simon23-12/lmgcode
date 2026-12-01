@@ -17,6 +17,7 @@ LMG Code/
 │   ├── chat.js           # Vercel Serverless → OpenRouter + Google AI Studio (ESM)
 │   ├── run.js            # Code-Execution via Wandbox (C, C++, C#, TypeScript, Ruby)
 │   ├── jdoodle.js        # Java/Go/Rust/Haskell-Execution via onlinecompiler.io
+│   ├── report.js         # „Fehler melden" → Datei + Issue im privaten Repo lmgcode-reports
 │   ├── teavm-proxy.js    # (veraltet, nicht mehr genutzt)
 │   └── package.json      # { "@google/generative-ai": "^0.21.0" }
 ├── scripts/
@@ -25,6 +26,7 @@ LMG Code/
 │   ├── sanity.mjs        # 1-Token-Live-Test aller Modelle (CLI)
 │   └── lib/config.mjs    # models.json laden, Ketten ableiten, .env.local lesen
 ├── tests/
+│   ├── report.mjs        # Test für „Fehler melden" (Backend + Dialog + Report als Replay-Fall)
 │   ├── replay.mjs        # Replay-Harness: gespeicherte Modellantworten durch die echte Pipeline
 │   ├── sammler.mjs       # holt echte Antworten aller Modelle und legt sie als Fälle ab
 │   ├── sammler/aufgaben.mjs  # Aufgabenkatalog des Sammlers (Projekt, Frage, lockere Erwartung)
@@ -58,7 +60,7 @@ LMG Code/
   - **Free Models Router**: `openrouter/free` via OpenRouter
 <!-- /models:models -->
 - **Code-Execution:** Pyodide (Python + TigerJython `.tj`, WASM im Browser) · Wandbox API (C, C++, C#, TypeScript, Ruby, Swift) · onlinecompiler.io (Java/BlueJ, Go, Rust, Haskell)
-- **Environment Variables:** `OPENROUTER_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`, `ONLINECOMPILER_API_KEY`
+- **Environment Variables:** `OPENROUTER_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`, `ONLINECOMPILER_API_KEY`, `GITHUB_REPORT_TOKEN` (optional `GITHUB_REPORT_REPO`)
 
 ## Layout
 
@@ -104,11 +106,26 @@ Daraus folgt zweierlei, was beim GitHub-Import lange falsch war:
 
   **Alte Fassungen im Verlauf (2026-11-27, Gemini 3.5 Flash Lite, Fall 23):** Nach ~10 Änderungen an derselben Stelle (Foto-Modal) scheiterten drei SEARCH-Blöcke. Der gesuchte Text stand nur noch in früheren Antworten im Verlauf, nicht mehr in der Datei. `verlaufOhneCode()` blendet deshalb Code- und SEARCH/REPLACE-Blöcke alter Antworten im Prompt aus (die Prosa bleibt), und der Prompt sagt, dass der Stand nur unter PROJEKTDATEIEN steht. Ohne die echte Datei aus dem Unterricht ist das die plausibelste Ursache, nicht nachgewiesen.
 
+  **Leerer Codeblock rollt SEARCH/REPLACE zurück (2026-12-01, Gemini 3.5 Flash Lite, Fälle 24–25):** Log zeigte dreimal „✓ 1 Stelle(n) aktualisiert" plus „⚠ übersprungen — nur einen Teil ausgegeben (1 von 352 Zeilen)", die Änderung kam nie an. Ein leerer Fence mit Dateinamen (```` ```datei.html ```` + ```` ``` ````) galt als Datei-Block, `partialOverwriteGuard()` als Teil-Ausgabe, und der Rückfall setzte die Datei auf den Stand **vor** der Antwort — samt gerade angewendetem SEARCH/REPLACE. Jetzt: leere Blöcke zählen nicht, und hat SEARCH/REPLACE die Datei geschrieben, ist dessen Ergebnis die Basis für Verankern und Rückfall. Antwortformat nachgestellt, nicht mitgeschnitten.
+
   Test-Rezept: im Browser `window.fetch` für `/api/chat` durch einen Fake-SSE-Stream mit gespeicherten Modellantworten ersetzen und `sendMessage()` aufrufen — so laufen echte Antworten durch die komplette Pipeline inkl. Live-Streaming, ohne Kontingent zu verbrauchen. **Das ist jetzt automatisiert, siehe „Replay-Tests".**
+
+### Fehler melden (`api/report.js`, seit 2026-12-01)
+
+Käfer-Button im Chat-Kopf und „Melden?" an jeder ⚠-Meldung öffnen einen Dialog; gesendet wird erst nach Bestätigung (Schülerdaten, deshalb kein Automatismus). `starteLauf()` schneidet pro Frage mit: Projekt vorher (max. 300.000 Zeichen, offene Tabs zuerst), Verlauf, Modellversuche, rohe Antwort. `baueReportFall()` macht daraus einen **fertigen Replay-Fall** plus `gemeldet` (Beschreibung, Meldungen der App, Versuche, Dateien nachher).
+
+Ziel: privates Repo **`simon23-12/lmgcode-reports`** (darf nie öffentlich werden). Jeder Report = `reports/<id>.json` + Issue mit Label `bugreport`. Token: fine-grained PAT nur für dieses Repo, Rechte *Contents* + *Issues* read/write, in Vercel als `GITHUB_REPORT_TOKEN`. **Läuft ab um den 2027-03-01** (90 Tage, angelegt 2026-12-01, Name `lmgcode-reports`) — danach meldet der Dialog „Melden hat nicht geklappt". Neu anlegen wie gehabt, dann `vercel env rm GITHUB_REPORT_TOKEN production` + `vercel env add GITHUB_REPORT_TOKEN production` (Typ Secret) und neu deployen. Ohne Token antwortet `/api/report` mit 503 und der Dialog sagt „nicht eingerichtet". Spam-Bremse: 5 Meldungen/Minute pro IP und Instanz.
+
+Report übernehmen (Befehl steht auch im Issue):
+```bash
+gh api repos/simon23-12/lmgcode-reports/contents/reports/<id>.json --jq .content | base64 -d > tests/faelle/pruefen/<id>.json
+cd tests && node replay.mjs --pruefen --ausgabe <id>
+```
+Dann wie beim Sammler: `erwartet` ergänzen, rot sehen, fixen, nach `faelle/` verschieben.
 
 ### Replay-Tests (`tests/`)
 
-Vor jedem Deploy, nach jeder Änderung am Parser/Streaming/Backend (`npm test` = `backend.mjs` + `replay.mjs`):
+Vor jedem Deploy, nach jeder Änderung am Parser/Streaming/Backend (`npm test` = `backend.mjs` + `report.mjs` + `replay.mjs`):
 ```bash
 cd "/Users/sim/Documents/LMG Code/tests" && npm test
 ```
