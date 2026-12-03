@@ -1,0 +1,35 @@
+{
+  "titel": "Komplett neue Seite für eine belegte index.html → als neue Datei anlegen, alte Seite bleibt",
+  "quelle": "Bugreport #4 2026-12-03 (Gemini 3.5 Flash Lite): 'erstelle mir einen Bit Flieger' bei vorhandenem Quiz in index.html; Schutz griff, Spiel landete im Chat. Nachgebaut ohne Schülerdaten.",
+  "dateien": {
+    "index.html": "<!DOCTYPE html>\n<html lang=\"de\">\n<head>\n<title>Gründer-Quiz</title>\n</head>\n<body>\n<p>Frage 0: Wer gründete die Firma?</p>\n<button>Antwort A0</button>\n<button>Antwort B0</button>\n<p>Frage 1: Wer gründete die Firma?</p>\n<button>Antwort A1</button>\n<button>Antwort B1</button>\n<p>Frage 2: Wer gründete die Firma?</p>\n<button>Antwort A2</button>\n<button>Antwort B2</button>\n<p>Frage 3: Wer gründete die Firma?</p>\n<button>Antwort A3</button>\n<button>Antwort B3</button>\n<p>Frage 4: Wer gründete die Firma?</p>\n<button>Antwort A4</button>\n<button>Antwort B4</button>\n<p>Frage 5: Wer gründete die Firma?</p>\n<button>Antwort A5</button>\n<button>Antwort B5</button>\n<p>Frage 6: Wer gründete die Firma?</p>\n<button>Antwort A6</button>\n<button>Antwort B6</button>\n<p>Frage 7: Wer gründete die Firma?</p>\n<button>Antwort A7</button>\n<button>Antwort B7</button>\n<p>Frage 8: Wer gründete die Firma?</p>\n<button>Antwort A8</button>\n<button>Antwort B8</button>\n<p>Frage 9: Wer gründete die Firma?</p>\n<button>Antwort A9</button>\n<button>Antwort B9</button>\n<p>Frage 10: Wer gründete die Firma?</p>\n<button>Antwort A10</button>\n<button>Antwort B10</button>\n<p>Frage 11: Wer gründete die Firma?</p>\n<button>Antwort A11</button>\n<button>Antwort B11</button>\n</body>\n</html>"
+  },
+  "aktiv": "index.html",
+  "modell": "geminiflashlite35",
+  "frage": "erstelle mir einen bit flieger",
+  "antworten": [
+    {
+      "text": "```index.html\n<!DOCTYPE html>\n<html lang=\"de\">\n<head>\n    <meta charset=\"UTF-8\">\n    <title>Bit Flieger</title>\n    <style>canvas { background: #111; }</style>\n</head>\n<body>\n    <h1>Bit Flieger</h1>\n    <canvas id=\"spiel\" width=\"400\" height=\"500\"></canvas>\n    <script>\n        const ctx = document.getElementById('spiel').getContext('2d');\n        let y = 250;\n        function loop() {\n            ctx.clearRect(0, 0, 400, 500);\n            ctx.fillStyle = '#4285F4';\n            ctx.fillRect(50, y, 20, 20);\n            requestAnimationFrame(loop);\n        }\n        loop();\n    </script>\n</body>\n</html>\n```\n\nBit-Flieger-Spiel erstellt."
+    }
+  ],
+  "erwartet": {
+    "dateien": {
+      "index.html": {
+        "unveraendert": true
+      },
+      "bit-flieger.html": {
+        "enthaelt": [
+          "<title>Bit Flieger</title>",
+          "requestAnimationFrame(loop)"
+        ]
+      }
+    },
+    "chatEnthaelt": [
+      "bit-flieger.html"
+    ],
+    "aktiv": "bit-flieger.html",
+    "requests": [
+      "geminiflashlite35"
+    ]
+  }
+}

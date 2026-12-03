@@ -1,0 +1,31 @@
+{
+  "titel": "Abschlusssatz in offenem ```index.html nach dem SEARCH/REPLACE ist Prosa, keine Teil-Ausgabe",
+  "quelle": "Bugreport #5 2026-12-03: Antwort endete mit '```index.html\\nQuiz-Bereich ... übersetzt.' → '⚠ übersprungen (1 von 333 Zeilen)'",
+  "dateien": {
+    "index.html": "<!DOCTYPE html>\n<html>\n<body>\n<h1>Quiz</h1>\n<p>Frage 1</p>\n</body>\n</html>"
+  },
+  "aktiv": "index.html",
+  "modell": "geminiflashlite35",
+  "frage": "übersetze die überschrift",
+  "antworten": [
+    {
+      "text": "Schaue mir die Dateien an.\n\n<<<<<<< SEARCH\n<h1>Quiz</h1>\n=======\n<h1 data-en=\"Quiz\" data-de=\"Quiz\">Quiz</h1>\n>>>>>>> REPLACE\n```index.html\nQuiz-Bereich und Fragen sind jetzt auch auf Englisch übersetzt."
+    }
+  ],
+  "erwartet": {
+    "dateien": {
+      "index.html": {
+        "enthaelt": [
+          "data-en=\"Quiz\""
+        ]
+      }
+    },
+    "chatEnthaeltNicht": [
+      "übersprungen"
+    ],
+    "keineNeuenDateien": true,
+    "requests": [
+      "geminiflashlite35"
+    ]
+  }
+}

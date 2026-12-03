@@ -1482,11 +1482,18 @@ Regeln:
     const label = openTabs.length > 0 ? 'geöffnete Tabs' : 'alle Projektdateien';
     p += `\n\n### PROJEKTDATEIEN (${label}) ###\n`;
     let totalChars = 0;
-    contextPaths.forEach(path => {
+    // Aktive Datei zuerst, damit sie nie dem Gesamtlimit zum Opfer fällt. Pro Datei bis
+    // 150.000 Zeichen: Bei 60.000 brach eine Seite mit 12-sprachigen data-*-Attributen
+    // genau vor dem Quiz-Skript ab, und das Modell erfand den Rest (Bugreports 2026-12-03).
+    const reihenfolge = activeTab && contextPaths.includes(activeTab)
+      ? [activeTab, ...contextPaths.filter(x => x !== activeTab)] : contextPaths;
+    reihenfolge.forEach(path => {
       if (!vfs[path]) return;
-      if (totalChars > 200000) { p += `\n// [weitere Dateien ausgelassen — Kontextlimit erreicht]\n`; return; }
+      if (totalChars > 300000) { p += `\n// [weitere Dateien ausgelassen — Kontextlimit erreicht]\n`; return; }
       const raw = vfs[path].content;
-      const content = raw.length > 60000 ? raw.slice(0, 60000) + '\n// [... gekürzt]' : raw;
+      const content = raw.length > 150000
+        ? raw.slice(0, 150000) + `\n// [... gekürzt: die restlichen ${raw.length - 150000} Zeichen dieser Datei sind hier NICHT sichtbar — dort nichts ändern und nichts annehmen]`
+        : raw;
       p += `\n--- ${path} (${vfs[path].language}) ---\n${content}\n`;
       totalChars += content.length;
     });
@@ -3244,6 +3251,22 @@ function merkeUndo(agent, path, content) {
 
 // Inhalt setzen; das Monaco-Modell fehlt bei nie geöffneten Dateien — switchTab
 // baut es dann beim Öffnen aus content auf.
+// Eine komplette HTML-Seite, die eine ganz andere belegte Seite ersetzen soll („erstelle
+// mir einen Bit Flieger" bei vorhandenem Quiz in index.html), ist eine NEUE Seite. Statt
+// sie in den Chat zu kippen: daneben anlegen, Name aus <title>. Bugreport 2026-12-03.
+function eigeneSeite(zielPfad, code) {
+  if (!/\.html?$/i.test(zielPfad)) return null;
+  if (!/<!doctype html|<html[\s>]/i.test(code) || !/<\/html>\s*$/i.test(code.trim())) return null;
+  const titel = (code.match(/<title>([^<]*)<\/title>/i) || [])[1] || '';
+  const basis = titel.toLowerCase()
+    .replace(/[äöüß]/g, c => ({ ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' }[c]))
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'neue-seite';
+  const dir = zielPfad.includes('/') ? zielPfad.replace(/\/[^/]+$/, '/') : '';
+  let name = dir + basis + '.html';
+  for (let i = 2; vfs[name] && vfs[name].content.trim(); i++) name = `${dir}${basis}-${i}.html`;
+  return name === zielPfad ? null : name;
+}
+
 function setzeDatei(path, content) {
   if (!vfs[path]) { addFile(path, content); return; }
   vfs[path].content = content;
@@ -3772,7 +3795,10 @@ async function sendMessage() {
       // Leere Blöcke (```datei.html direkt gefolgt von ```) sind nur Überschriften — als
       // „Teil-Ausgabe" gewertet, rollten sie die Datei samt angewendetem SEARCH/REPLACE
       // zurück (Unterricht 2026-12-01: ✓ angezeigt, Änderung nie angekommen).
-      const allBlocks = sammleCodeBloecke(data.text).filter(m => !SR_MARKER.test(m[2]) && m[2].trim() !== '');
+      // Ebenso ein kurzer Block ohne jedes Codezeichen: der Abschlusssatz des Modells in
+      // einem offenen ```index.html (Bugreport 2026-12-03, „übersprungen (1 von 333)").
+      const nurProsa = c => c.trim().split('\n').length <= 3 && !/[<>{}()\[\];=]/.test(c);
+      const allBlocks = sammleCodeBloecke(data.text).filter(m => !SR_MARKER.test(m[2]) && m[2].trim() !== '' && !nurProsa(m[2]));
       const abgeschnitten = ((data.text.match(/^[^\S\n]*```/gm) || []).length % 2) === 1;
       const dir = activeTab && activeTab.includes('/') ? activeTab.replace(/\/[^/]+$/, '/') : '';
       // A block is a "file block" if a filename was found (fence identifier or line before)
@@ -3896,6 +3922,13 @@ async function sendMessage() {
               continue;
             }
             if (vfs[zielPfad] && vfs[zielPfad].content !== teil.vorher) setzeDatei(zielPfad, teil.vorher);
+            const neueSeite = eigeneSeite(zielPfad, newCode);
+            if (neueSeite) {
+              setzeDatei(neueSeite, newCode);
+              lastPath = neueSeite;
+              sysMsgHtml(`✓ <b>${neueSeite}</b> als neue Seite angelegt &nbsp;<span style="color:#4caf50">+${newLines}</span> — <b>${zielPfad}</b> bleibt unverändert (das Modell wollte sie komplett ersetzen).`);
+              continue;
+            }
             sysMsgHtml(`⚠ <b>${zielPfad}</b> übersprungen — Modell hat nur einen Teil ausgegeben (${teil.newLines} von ${teil.oldLines} Zeilen). Datei wurde <b>nicht</b> überschrieben.`);
             continue;
           }
@@ -3943,6 +3976,12 @@ async function sendMessage() {
           merkeUndo(agent, activeTab, teil.vorher);
           setzeDatei(activeTab, untergebracht.content);
           sysMsgHtml(`✓ ${untergebracht.count} Block/Blöcke in ${activeTab} ${untergebracht.art} &nbsp;<span style="color:#4caf50">+${untergebracht.added}</span> <span style="color:#f44336">−${untergebracht.removed}</span>`);
+        } else if (teil && eigeneSeite(activeTab, newCode)) {
+          const alt = activeTab, neueSeite = eigeneSeite(activeTab, newCode);
+          if (vfs[alt] && vfs[alt].content !== teil.vorher) setzeDatei(alt, teil.vorher);
+          setzeDatei(neueSeite, newCode);
+          openTab(neueSeite); renderTree();
+          sysMsgHtml(`✓ <b>${neueSeite}</b> als neue Seite angelegt &nbsp;<span style="color:#4caf50">+${newLines}</span> — <b>${alt}</b> bleibt unverändert (das Modell wollte sie komplett ersetzen).`);
         } else if (teil) {
           // Streaming hat das Fragment schon in den Editor geschrieben — zurückrollen.
           if (vfs[activeTab] && vfs[activeTab].content !== teil.vorher) setzeDatei(activeTab, teil.vorher);
