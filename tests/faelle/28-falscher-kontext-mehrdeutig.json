@@ -1,0 +1,29 @@
+{
+  "titel": "Gegenprobe: falscher Kontext und geänderter Kern mehrdeutig — nicht raten",
+  "quelle": "handgeschrieben 2026-12-03 zu Fall 26",
+  "dateien": {
+    "style.css": "body {\n  color: red;\n}\n\nh1 {\n  color: red;\n}\n\np {\n  margin: 0;\n}"
+  },
+  "aktiv": "style.css",
+  "modell": "geminiflashlite35",
+  "frage": "mach h2 blau",
+  "antworten": [
+    {
+      "text": "<<<<<<< SEARCH\nh2 {\n  color: red;\n}\n=======\nh2 {\n  color: blue;\n}\n>>>>>>> REPLACE\n\nh2 ist blau."
+    }
+  ],
+  "erwartet": {
+    "dateien": {
+      "style.css": {
+        "unveraendert": true
+      }
+    },
+    "keinCodeImChat": false,
+    "chatEnthaelt": [
+      "keine exakte Übereinstimmung"
+    ],
+    "requests": [
+      "geminiflashlite35"
+    ]
+  }
+}

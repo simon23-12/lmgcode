@@ -1,0 +1,33 @@
+{
+  "titel": "SEARCH mit falscher Kontextzeile am Ende (</main> statt </nav>) — geänderter Kern ist eindeutig",
+  "quelle": "Bugreport 2026-12-01 (Gemini 3.5 Flash Lite, Airline-Plattform), mit erfundenem Inhalt nachgebaut: 1 von 4 Blöcken scheiterte nur an der letzten, unveränderten Kontextzeile",
+  "dateien": {
+    "index.html": "<!DOCTYPE html>\n<html lang=\"de\">\n<body>\n    <div class=\"row\">\n        <nav class=\"col-md-2 sidebar\">\n            <ul class=\"nav\" id=\"navTabs\">\n                <li><a href=\"#\" data-target=\"dashboard\">Dashboard</a></li>\n                <li><a href=\"#\" data-target=\"karte\">Karte</a></li>\n                <li><a href=\"#\" data-target=\"buchen\">Flug buchen</a></li>\n                <li><a href=\"#\" data-target=\"logbuch\">Logbuch</a></li>\n            </ul>\n        </nav>\n\n        <main class=\"col-md-10\">\n            <div id=\"view-dashboard\">Dashboard</div>\n        </main>\n    </div>\n</body>\n</html>"
+  },
+  "aktiv": "index.html",
+  "modell": "geminiflashlite35",
+  "frage": "füge Flotte und Statistik ins Menü ein",
+  "antworten": [
+    {
+      "text": "<<<<<<< SEARCH\n            <ul class=\"nav\" id=\"navTabs\">\n                <li><a href=\"#\" data-target=\"dashboard\">Dashboard</a></li>\n                <li><a href=\"#\" data-target=\"karte\">Karte</a></li>\n                <li><a href=\"#\" data-target=\"buchen\">Flug buchen</a></li>\n                <li><a href=\"#\" data-target=\"logbuch\">Logbuch</a></li>\n            </ul>\n        </main>\n=======\n            <ul class=\"nav\" id=\"navTabs\">\n                <li><a href=\"#\" data-target=\"dashboard\">Dashboard</a></li>\n                <li><a href=\"#\" data-target=\"karte\">Karte</a></li>\n                <li><a href=\"#\" data-target=\"flotte\">Flotte</a></li>\n                <li><a href=\"#\" data-target=\"buchen\">Flug buchen</a></li>\n                <li><a href=\"#\" data-target=\"logbuch\">Logbuch</a></li>\n                <li><a href=\"#\" data-target=\"statistik\">Statistik</a></li>\n            </ul>\n        </main>\n>>>>>>> REPLACE\n\nFlotte und Statistik ergänzt."
+    }
+  ],
+  "erwartet": {
+    "dateien": {
+      "index.html": {
+        "enthaelt": [
+          "data-target=\"flotte\"",
+          "data-target=\"statistik\"",
+          "        </nav>\n\n        <main"
+        ],
+        "vorkommen": {
+          "data-target=\"buchen\"": 1
+        }
+      }
+    },
+    "keineNeuenDateien": true,
+    "requests": [
+      "geminiflashlite35"
+    ]
+  }
+}

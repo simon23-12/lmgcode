@@ -1,0 +1,37 @@
+{
+  "titel": "Reine Einfügung, SEARCH-Kontext am Ende aus dem Gedächtnis umformuliert — Einfügestelle über den stimmenden Kontext finden, Rest der Datei unangetastet",
+  "quelle": "Bugreport 2026-12-03 (Gemini 3.5 Flash Lite, Biografie-Seite), mit erfundenem Inhalt nachgebaut: 29 Zeilen Kontext stimmten, das Skript danach war umformuliert",
+  "dateien": {
+    "index.html": "<!DOCTYPE html>\n<html lang=\"de\">\n<body>\n    <details>\n        <summary><h2>Kindheit</h2></summary>\n        <section><p>Geboren 1918.</p></section>\n    </details>\n    <details>\n        <summary><h2>Quiz</h2></summary>\n        <section>\n            <p><strong>1. Wann flog John Glenn um die Erde?</strong></p>\n            <button onclick=\"pruefe(1, true)\">1962</button>\n            <button onclick=\"pruefe(1, false)\">1953</button>\n            <p id=\"ergebnis-1\"></p>\n            <script>\n                function pruefe(nr, richtig) {\n                    const el = document.getElementById('ergebnis-' + nr);\n                    el.textContent = richtig ? 'Richtig!' : 'Leider falsch, versuche es noch einmal!';\n                }\n            </script>\n        </section>\n    </details>\n    <details>\n        <summary><h2>Bildergalerie</h2></summary>\n        <section><p>Bilder</p></section>\n    </details>\n</body>\n</html>"
+  },
+  "aktiv": "index.html",
+  "modell": "geminiflashlite35",
+  "frage": "füge vor dem quiz eine kachel ein",
+  "antworten": [
+    {
+      "text": "```index.html\n<<<<<<< SEARCH\n    <details>\n        <summary><h2>Quiz</h2></summary>\n        <section>\n            <p><strong>1. Wann flog John Glenn um die Erde?</strong></p>\n            <button onclick=\"pruefe(1, true)\">1962</button>\n            <button onclick=\"pruefe(1, false)\">1953</button>\n            <p id=\"ergebnis-1\"></p>\n            <script>\n                function pruefe(nummer, istRichtig) {\n                    const ergebnis = document.getElementById('ergebnis-' + nummer);\n                    ergebnis.textContent = istRichtig ? 'Richtig!' : 'Leider falsch. Versuch es nochmal!';\n                }\n            </script>\n        </section>\n    </details>\n=======\n    <details>\n        <summary><h2 data-de=\"Englische Version\" data-en=\"English version\">Englische Version</h2></summary>\n        <section><p>Text</p></section>\n    </details>\n    <details>\n        <summary><h2>Quiz</h2></summary>\n        <section>\n            <p><strong>1. Wann flog John Glenn um die Erde?</strong></p>\n            <button onclick=\"pruefe(1, true)\">1962</button>\n            <button onclick=\"pruefe(1, false)\">1953</button>\n            <p id=\"ergebnis-1\"></p>\n            <script>\n                function pruefe(nummer, istRichtig) {\n                    const ergebnis = document.getElementById('ergebnis-' + nummer);\n                    ergebnis.textContent = istRichtig ? 'Richtig!' : 'Leider falsch. Versuch es nochmal!';\n                }\n            </script>\n        </section>\n    </details>\n>>>>>>> REPLACE\n```\n\nNeue Kachel vor dem Quiz eingefügt."
+    }
+  ],
+  "erwartet": {
+    "dateien": {
+      "index.html": {
+        "enthaelt": [
+          "data-en=\"English version\"",
+          "function pruefe(nr, richtig)",
+          "Leider falsch, versuche es noch einmal!"
+        ],
+        "enthaeltNicht": [
+          "istRichtig"
+        ],
+        "vorkommen": {
+          "<h2>Quiz</h2>": 1,
+          "<details>": 4
+        }
+      }
+    },
+    "keineNeuenDateien": true,
+    "requests": [
+      "geminiflashlite35"
+    ]
+  }
+}

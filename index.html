@@ -2710,7 +2710,59 @@ function applyOneBlock(content, search, replace) {
     lines.splice(i, j - i, ...repl);
     return { content: lines.join('\n'), added: repl.length, removed: j - i };
   }
-  return null;
+  // 4. Nur der geänderte Kern. Gemini schreibt lange SEARCH-Blöcke, deren Anfang stimmt
+  //    und deren unveränderter Rest aus dem Gedächtnis kommt („</main>" statt „</nav>",
+  //    umformuliertes Skript — Bugreports 2026-12-01/03).
+  return kernErsatz(content, search, replace);
+}
+
+// Zeilen, die in SEARCH und REPLACE am Anfang bzw. Ende gleich sind, ändern nichts —
+// sie sind nur Kontext. Ist der Rest (der Kern) eindeutig in der Datei, wird nur er
+// ersetzt; falsche Kontextzeilen stören dann nicht. Ohne Kern (reine Einfügung) muss
+// die Einfügestelle über den Kontext eindeutig sein: Ende des vorderen und Anfang des
+// hinteren Kontexts direkt nacheinander in der Datei, zusammen mind. 3 echte Zeilen.
+function kernErsatz(content, search, replace) {
+  const key = l => l.trim().normalize('NFC');
+  const s = search.split('\n'), r = replace.split('\n');
+  let vorn = 0;
+  while (vorn < s.length && vorn < r.length && key(s[vorn]) === key(r[vorn])) vorn++;
+  let hinten = 0;
+  while (hinten < s.length - vorn && hinten < r.length - vorn
+         && key(s[s.length - 1 - hinten]) === key(r[r.length - 1 - hinten])) hinten++;
+  if (vorn === 0 && hinten === 0) return null;          // kein Kontext → nichts zu retten
+  const kernS = s.slice(vorn, s.length - hinten), kernR = r.slice(vorn, r.length - hinten);
+  if (!kernR.length && !kernS.length) return null;     // SEARCH = REPLACE
+  const lines = content.split('\n'), lk = lines.map(key);
+  const passtAb = (nadel, i) => nadel.every((n, k) => lk[i + k] === key(n));
+  const echt = z => z.filter(l => key(l).length > 1).length;
+
+  if (kernS.some(l => key(l))) {
+    // Kern muss substanziell und eindeutig sein — „}" allein trifft überall.
+    if (echt(kernS) < 2 && kernS.map(key).join('').length < 20) return null;
+    const treffer = [];
+    for (let i = 0; i + kernS.length <= lines.length; i++) if (passtAb(kernS, i)) treffer.push(i);
+    if (treffer.length !== 1) return null;
+    lines.splice(treffer[0], kernS.length, ...kernR);
+    return { content: lines.join('\n'), added: kernR.length, removed: kernS.length };
+  }
+
+  // Reine Einfügung: längsten stimmenden Kontext rund um jede Stelle messen.
+  const vorKontext = s.slice(0, vorn), nachKontext = s.slice(s.length - hinten);
+  const stellen = [];
+  for (let pos = 0; pos <= lines.length; pos++) {
+    let a = 0;
+    while (a < vorKontext.length && pos - 1 - a >= 0 && lk[pos - 1 - a] === key(vorKontext[vorKontext.length - 1 - a])) a++;
+    let b = 0;
+    while (b < nachKontext.length && pos + b < lines.length && lk[pos + b] === key(nachKontext[b])) b++;
+    const kontext = [...vorKontext.slice(vorKontext.length - a), ...nachKontext.slice(0, b)];
+    if (echt(kontext) >= 3) stellen.push({ pos, guete: a + b });
+  }
+  if (!stellen.length) return null;
+  const beste = Math.max(...stellen.map(x => x.guete));
+  const top = stellen.filter(x => x.guete === beste);
+  if (top.length !== 1) return null;
+  lines.splice(top[0].pos, 0, ...kernR);
+  return { content: lines.join('\n'), added: kernR.length, removed: 0 };
 }
 
 // Schützt davor, eine gefüllte Datei mit einer Teil-Ausgabe zu überschreiben.

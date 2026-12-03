@@ -2,3 +2,6 @@
 .env*.local
 node_modules/
 .DS_Store
+
+# Bugreports aus der App enthalten Schülerprojekte — nie ins öffentliche Repo
+tests/faelle/pruefen/report-*.json
