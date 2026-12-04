@@ -2971,7 +2971,7 @@ function extractProse(text) {
   let t = String(text)
     .replace(/```[\s\S]*?```/g, ' ')                                                                  // fertige Codeblöcke
     .replace(/```[\s\S]*$/, ' ')                                                                      // abgeschnittener Block
-    .replace(/^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*?^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE[^\n]*|[^\S\n]+[^\s<>=][^\n]*)$/gm, ' ')  // nackte SR-Blöcke
+    .replace(/^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*?^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE[^\n]*|[^\S\n]+[^\s<>=][^\n]*|[^\S\n]*)$/gm, ' ')  // nackte SR-Blöcke
     .replace(/^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*$/m, ' ')                                         // abgeschnittener SR-Block
     .replace(/^[^\S\n]*[<>=]{4,10}[^\n]*$/gm, '')                                                    // übrige Marker
     .replace(/^#{1,6}\s*/gm, '')                                                                      // Überschriften
@@ -3104,7 +3104,7 @@ const SR_MARKER = /^[^\S\n]*<{4,10}[^\S\n]*SEARCH/m;
 function hatOffenenSRBlock(text) {
   const s = [...String(text).matchAll(/^[^\S\n]*<{4,10}[^\S\n]*SEARCH/gm)].pop();
   if (!s) return false;
-  return !/^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE|[^\S\n]+[^\s<>=])/m.test(text.slice(s.index));
+  return !/^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE|[^\S\n]+[^\s<>=]|[^\S\n]*$)/m.test(text.slice(s.index));
 }
 
 // Dateinamen erkennen — im Fence-Bezeichner (```script.js, ```html:index.html,
@@ -3187,7 +3187,7 @@ function parseSRBlocks(text) {
 
   // Tolerant: 4–10 Markerzeichen, beliebiger Text hinter SEARCH/REPLACE (Modelle
   // hängen gern den Dateinamen an), Leerzeichen hinter =======, leere Abschnitte.
-  const blockPattern = /^[^\S\n]*<{4,10}[^\S\n]*SEARCH([^\n]*)\n([\s\S]*?)^[^\S\n]*={4,10}[^\S\n]*\n([\s\S]*?)^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE[^\n]*|[^\S\n]+[^\s<>=][^\n]*)$/gm;
+  const blockPattern = /^[^\S\n]*<{4,10}[^\S\n]*SEARCH([^\n]*)\n([\s\S]*?)^[^\S\n]*={4,10}[^\S\n]*\n([\s\S]*?)^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE[^\n]*|[^\S\n]+[^\s<>=][^\n]*|[^\S\n]*)$/gm;
   const fences = [...norm.matchAll(/^[^\S\n]*```([^\n]*)$/gm)];
 
   const bloecke = [];
@@ -3306,7 +3306,7 @@ function verlaufOhneCode(text) {
   return String(text)
     .replace(/^[^\S\n]*(`{3,})[^\S\n]*([^\n`]*)\n[\s\S]*?(?:^[^\S\n]*\1`*[^\S\n]*$|(?![\s\S]))/gm,
       (_, f, info) => `[Code${info.trim() ? ' für ' + info.trim() : ''} — hier ausgeblendet]`)
-    .replace(/^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*?(?:^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE[^\n]*|[^\S\n]+[^\s<>=][^\n]*)$|(?![\s\S]))/gm,
+    .replace(/^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*?(?:^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE[^\n]*|[^\S\n]+[^\s<>=][^\n]*|[^\S\n]*)$|(?![\s\S]))/gm,
       '[SEARCH/REPLACE — hier ausgeblendet]')
     .replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -3318,7 +3318,7 @@ function antwortFuerChat(text) {
   return String(text)
     .split(/(^[^\S\n]*```[^\n]*\n[\s\S]*?(?:^[^\S\n]*```[^\S\n]*$|(?![\s\S])))/m)
     .map((teil, i) => i % 2 ? teil : teil.replace(
-      /(^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*?^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE[^\n]*|[^\S\n]+[^\s<>=][^\n]*)$)/gm, '```\n$1\n```'))
+      /(^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*?^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE[^\n]*|[^\S\n]+[^\s<>=][^\n]*|[^\S\n]*)$)/gm, '```\n$1\n```'))
     .join('');
 }
 
@@ -3580,7 +3580,10 @@ function baueReportFall(agent, beschreibung) {
     quelle: `Bugreport aus der App, ${l.zeit}`,
     dateien: l.dateien, offen: l.offen, aktiv: l.aktiv, modell: l.modell,
     verlauf: l.verlauf, frage: l.frage, antworten, erwartet: {},
-    gemeldet: { beschreibung, meldungen, versuche: l.versuche, nachher, browser: navigator.userAgent },
+    // Wann die Seite geladen wurde: Schüler lassen LMG Code die ganze Stunde offen, ein
+    // Deploy kommt erst nach Neuladen bei ihnen an. Daran sieht man, welcher Stand lief.
+    gemeldet: { beschreibung, meldungen, versuche: l.versuche, nachher, browser: navigator.userAgent,
+                seiteGeladen: new Date(performance.timeOrigin).toISOString() },
   };
   if (JSON.stringify(fall).length > 850000) fall.gemeldet.nachher = { _hinweis: 'zu groß, weggelassen' };
   return fall;
