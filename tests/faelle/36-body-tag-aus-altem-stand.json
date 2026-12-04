@@ -1,0 +1,32 @@
+{
+  "titel": "SEARCH ist nur das <body>-Tag, aber mit Klassen aus einem älteren Stand — eindeutiges Strukturelement trotzdem ersetzen",
+  "quelle": "Bugreports #7/#8 2026-12-03 (Gemini 3.5 Flash Lite, Tailwind-Seite), nachgebaut",
+  "dateien": {
+    "index.html": "<!DOCTYPE html>\n<html lang=\"de\">\n<head><title>Gründer</title></head>\n<body class=\"bg-indigo-950 text-indigo-100 p-6\">\n<div class=\"max-w-3xl mx-auto bg-slate-900 p-8\">\n<h1 class=\"text-4xl\">Larry Page &amp; Sergey Brin</h1>\n</div>\n</body>\n</html>"
+  },
+  "aktiv": "index.html",
+  "modell": "geminiflashlite35",
+  "frage": "andere farbe",
+  "antworten": [
+    {
+      "text": "Schaue mir die Dateien an.\n\n<<<<<<< SEARCH\n<body class=\"bg-slate-950 text-indigo-100 p-6\">\n=======\n<body class=\"bg-emerald-950 text-emerald-100 p-6\">\n>>>>>>> REPLACE\n\nFarbe geändert."
+    }
+  ],
+  "erwartet": {
+    "dateien": {
+      "index.html": {
+        "enthaelt": [
+          "<body class=\"bg-emerald-950 text-emerald-100 p-6\">",
+          "<div class=\"max-w-3xl"
+        ],
+        "vorkommen": {
+          "<body": 1
+        }
+      }
+    },
+    "requests": [
+      "geminiflashlite35"
+    ],
+    "keineNeuenDateien": true
+  }
+}

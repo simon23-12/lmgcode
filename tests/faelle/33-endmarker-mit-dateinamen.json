@@ -1,0 +1,31 @@
+{
+  "titel": "Endmarker '>>>>>>> datei.html' statt '>>>>>>> REPLACE' (Git-Konflikt-Stil)",
+  "quelle": "Bugreports #11/#12 2026-12-04 (Gemini 3.5 Flash Lite), nachgebaut",
+  "dateien": {
+    "seite.neu.html": "<!DOCTYPE html>\n<html lang=\"de\">\n<body>\n    <div id=\"info\" style=\"display: none; color: #444;\">\n        <p>Google wurde 1998 gegründet.</p>\n        <button onclick=\"toggleInfo()\" style=\"background: #666;\">schliessen</button>\n    </div>\n</body>\n</html>"
+  },
+  "aktiv": "seite.neu.html",
+  "modell": "geminiflashlite35",
+  "frage": "der button soll blau sein",
+  "antworten": [
+    {
+      "text": "Schaue mir die Dateien an.\n\n<<<<<<< SEARCH\n        <button onclick=\"toggleInfo()\" style=\"background: #666;\">schliessen</button>\n=======\n        <button onclick=\"toggleInfo()\" style=\"background: #4285F4;\">schliessen</button>\n>>>>>>> seite.neu.html\nSchließen-Button blau gefärbt."
+    }
+  ],
+  "erwartet": {
+    "dateien": {
+      "seite.neu.html": {
+        "enthaelt": [
+          "background: #4285F4"
+        ],
+        "enthaeltNicht": [
+          "#666"
+        ]
+      }
+    },
+    "requests": [
+      "geminiflashlite35"
+    ],
+    "keineNeuenDateien": true
+  }
+}

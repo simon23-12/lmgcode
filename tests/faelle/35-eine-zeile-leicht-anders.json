@@ -1,0 +1,35 @@
+{
+  "titel": "Langer SEARCH, eine Zeile weicht leicht ab ('new BoxGeometry' statt 'new THREE.BoxGeometry') — Block trotzdem eindeutig",
+  "quelle": "Bugreport #6 2026-12-03 (Gemini 3.5 Flash Lite, 3D-Spiel), nachgebaut",
+  "dateien": {
+    "spiel.js": "const scene = new THREE.Scene();\n\nconst floorGeo = new THREE.PlaneGeometry(50, 50);\nconst floorMat = new THREE.MeshStandardMaterial({ color: 0x222222 });\nconst floor = new THREE.Mesh(floorGeo, floorMat);\nfloor.rotation.x = -Math.PI / 2;\nscene.add(floor);\n\nconst wallMat = new THREE.MeshStandardMaterial({ color: 0x444444 });\nfor (let i = 0; i < 20; i++) {\n    const wallGeo = new THREE.BoxGeometry(4, 3, 0.5);\n    const wall = new THREE.Mesh(wallGeo, wallMat);\n    wall.position.set(Math.random() * 40, 1.5, Math.random() * 40);\n    scene.add(wall);\n}\n\nconst figur = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 3), wallMat);\nscene.add(figur);"
+  },
+  "aktiv": "spiel.js",
+  "modell": "geminiflashlite35",
+  "frage": "mach ein haus mit festen wänden",
+  "antworten": [
+    {
+      "text": "<<<<<<< SEARCH\nconst floorGeo = new THREE.PlaneGeometry(50, 50);\nconst floorMat = new THREE.MeshStandardMaterial({ color: 0x222222 });\nconst floor = new THREE.Mesh(floorGeo, floorMat);\nfloor.rotation.x = -Math.PI / 2;\nscene.add(floor);\n\nconst wallMat = new THREE.MeshStandardMaterial({ color: 0x444444 });\nfor (let i = 0; i < 20; i++) {\n    const wallGeo = new BoxGeometry(4, 3, 0.5);\n    const wall = new THREE.Mesh(wallGeo, wallMat);\n    wall.position.set(Math.random() * 40, 1.5, Math.random() * 40);\n    scene.add(wall);\n}\n=======\nconst raum = 24;\nconst floorGeo = new THREE.PlaneGeometry(raum, raum);\nconst floorMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a });\nconst floor = new THREE.Mesh(floorGeo, floorMat);\nfloor.rotation.x = -Math.PI / 2;\nscene.add(floor);\n\nconst wallMat = new THREE.MeshStandardMaterial({ color: 0x3d3d3d });\nconst wand = (b, x, z) => {\n    const wall = new THREE.Mesh(new THREE.BoxGeometry(b, 4, 0.5), wallMat);\n    wall.position.set(x, 2, z);\n    scene.add(wall);\n};\nwand(raum, 0, -raum / 2);\nwand(raum, 0, raum / 2);\n>>>>>>> REPLACE\n\nFeste Wände statt Zufallswänden."
+    }
+  ],
+  "erwartet": {
+    "dateien": {
+      "spiel.js": {
+        "enthaelt": [
+          "const wand = (b, x, z)",
+          "const figur = new THREE.Mesh"
+        ],
+        "enthaeltNicht": [
+          "Math.random() * 40"
+        ],
+        "vorkommen": {
+          "const floorGeo": 1
+        }
+      }
+    },
+    "requests": [
+      "geminiflashlite35"
+    ],
+    "keineNeuenDateien": true
+  }
+}

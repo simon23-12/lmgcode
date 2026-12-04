@@ -1,0 +1,32 @@
+{
+  "titel": "SEARCH beginnt mit 'else if', Datei hat '} else if' — gleicher Code, anders umbrochen",
+  "quelle": "Bugreport #9 2026-12-04 (Gemini 3.5 Flash Lite, Shannon-Chatbot), nachgebaut",
+  "dateien": {
+    "bot.js": "function antwort(q) {\n    const qLower = q.toLowerCase();\n    let answer = '';\n    if (qLower.includes('geboren')) {\n        answer = 'Er wurde 1916 geboren.';\n    } else if (qLower.includes('wie geht') || qLower.includes('geht es dir')) {\n        answer = 'Mir geht es gut, danke!';\n    } else if (qLower.includes('wie heißt') || qLower.includes('wer bist du')) {\n        answer = 'Ich bin der Shannon-Bot.';\n    } else {\n        answer = 'Dazu weiß ich nichts.';\n    }\n    return answer;\n}"
+  },
+  "aktiv": "bot.js",
+  "modell": "geminiflashlite35",
+  "frage": "was geht heißt wie geht es dir",
+  "antworten": [
+    {
+      "text": "Schaue mir die Dateien an.\n\n```bot.js\n<<<<<<< SEARCH\n    else if (qLower.includes('wie geht') || qLower.includes('geht es dir')) {\n        answer = 'Mir geht es gut, danke!';\n    }\n=======\n    else if (qLower.includes('wie geht') || qLower.includes('geht es dir') || qLower.includes('was geht')) {\n        answer = 'Mir geht es gut, danke!';\n    }\n>>>>>>> REPLACE\n```\n\n'was geht' wird jetzt erkannt."
+    }
+  ],
+  "erwartet": {
+    "dateien": {
+      "bot.js": {
+        "enthaelt": [
+          "} else if (qLower.includes('wie geht') || qLower.includes('geht es dir') || qLower.includes('was geht')) {",
+          "} else if (qLower.includes('wie heißt')"
+        ],
+        "vorkommen": {
+          "Mir geht es gut": 1
+        }
+      }
+    },
+    "requests": [
+      "geminiflashlite35"
+    ],
+    "keineNeuenDateien": true
+  }
+}

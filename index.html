@@ -2717,10 +2717,102 @@ function applyOneBlock(content, search, replace) {
     lines.splice(i, j - i, ...repl);
     return { content: lines.join('\n'), added: repl.length, removed: j - i };
   }
-  // 4. Nur der geänderte Kern. Gemini schreibt lange SEARCH-Blöcke, deren Anfang stimmt
+  // 4. Gleicher Code, anders umbrochen („else if" vs. „} else if" — Bugreport 2026-12-04).
+  // 5. Nur der geänderte Kern. Gemini schreibt lange SEARCH-Blöcke, deren Anfang stimmt
   //    und deren unveränderter Rest aus dem Gedächtnis kommt („</main>" statt „</nav>",
   //    umformuliertes Skript — Bugreports 2026-12-01/03).
-  return kernErsatz(content, search, replace);
+  // 6. Langer Block, in dem einzelne Zeilen leicht abweichen („new BoxGeometry" statt
+  //    „new THREE.BoxGeometry"), erste und letzte Zeile stimmen.
+  // 7. Nur ein öffnendes Tag eines eindeutigen Elements, Attribute aus altem Stand.
+  return ohneLeerraum(content, search, replace)
+      || kernErsatz(content, search, replace)
+      || fastGleich(content, search, replace)
+      || tagAnker(content, search, replace);
+}
+
+// Vergleich ohne jeden Leerraum: findet „} else if (a) {" auch, wenn das Modell die
+// Klammer auf eine andere Zeile setzt. Nur bei eindeutigem, ausreichend langem Treffer.
+function ohneLeerraum(content, search, replace) {
+  const nadel = search.replace(/\s+/g, '');
+  if (nadel.length < 30) return null;
+  const pos = [];
+  let flach = '';
+  for (let i = 0; i < content.length; i++) if (!/\s/.test(content[i])) { flach += content[i]; pos.push(i); }
+  const a = flach.indexOf(nadel);
+  if (a < 0 || flach.indexOf(nadel, a + 1) >= 0) return null;
+  const start = pos[a], ende = pos[a + nadel.length - 1] + 1;
+  // Die Einrückung vor dem Treffer steht schon in der Datei.
+  const ersatz = replace.replace(/^[ \t]+/, '');
+  return { content: content.slice(0, start) + ersatz + content.slice(ende),
+           added: replace === '' ? 0 : replace.split('\n').length, removed: search.split('\n').length };
+}
+
+// Ähnlichkeit zweier Zeilen, 0…1 (Levenshtein, auf 400 Zeichen begrenzt).
+function zeilenAehnlich(a, b) {
+  a = a.slice(0, 400); b = b.slice(0, 400);
+  if (a === b) return 1;
+  if (!a.length || !b.length) return 0;
+  let vor = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(vor[j] + 1, cur[j - 1] + 1, vor[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    vor = cur;
+  }
+  return 1 - vor[b.length] / Math.max(a.length, b.length);
+}
+
+// Mind. 5 echte Zeilen; erste und letzte stimmen genau, höchstens jede achte (mind. 1)
+// weicht ab und ist dann noch zu ≥ 80 % gleich. Nur bei genau einer solchen Stelle.
+function fastGleich(content, search, replace) {
+  const key = l => l.trim().normalize('NFC');
+  const s = search.split('\n').map(key).filter(l => l !== '');
+  if (s.length < 5) return null;
+  const erlaubt = Math.max(1, Math.floor(s.length / 8));
+  const lines = content.split('\n');
+  const voll = [];                       // Indizes der nicht-leeren Dateizeilen
+  lines.forEach((l, i) => { if (key(l) !== '') voll.push(i); });
+  const treffer = [];
+  for (let k = 0; k + s.length <= voll.length; k++) {
+    if (key(lines[voll[k]]) !== s[0] || key(lines[voll[k + s.length - 1]]) !== s[s.length - 1]) continue;
+    const abweichend = [];
+    for (let m = 1; m < s.length - 1 && abweichend.length <= erlaubt; m++) {
+      if (key(lines[voll[k + m]]) !== s[m]) abweichend.push(m);
+    }
+    if (!abweichend.length || abweichend.length > erlaubt) continue;
+    if (abweichend.every(m => zeilenAehnlich(key(lines[voll[k + m]]), s[m]) >= 0.8)) treffer.push(k);
+  }
+  if (treffer.length !== 1) return null;
+  const i = voll[treffer[0]], j = voll[treffer[0] + s.length - 1] + 1;
+  const indent = (lines[i].match(/^[ \t]*/) || [''])[0];
+  const repl = replace === '' ? [] : replace.split('\n').map((l, idx) => idx === 0 ? indent + l.replace(/^[ \t]*/, '') : l);
+  lines.splice(i, j - i, ...repl);
+  return { content: lines.join('\n'), added: repl.length, removed: j - i };
+}
+
+// SEARCH und REPLACE sind je nur ein öffnendes Tag desselben Elements, die Attribute
+// im SEARCH stammen aber aus einem älteren Stand (Klassen schon geändert — Bugreports
+// 2026-12-03). Ersetzt wird, wenn das Element eindeutig ist: ein Strukturelement, das
+// genau einmal vorkommt, oder dieselbe id, die genau einmal vorkommt.
+function tagAnker(content, search, replace) {
+  const tag = /^<([a-z][\w-]*)\b[^<>]*>$/i;
+  const sT = search.trim(), rT = replace.trim();
+  const ms = sT.match(tag), mr = rT.match(tag);
+  if (!ms || !mr || ms[1].toLowerCase() !== mr[1].toLowerCase()) return null;
+  const name = ms[1].toLowerCase();
+  const id = (sT.match(/\bid\s*=\s*["']([^"']+)["']/) || [])[1];
+  const idR = (rT.match(/\bid\s*=\s*["']([^"']+)["']/) || [])[1];
+  let muster;
+  if (id && id === idR) {
+    muster = new RegExp(`<${name}\\b[^<>]*\\bid\\s*=\\s*["']${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["'][^<>]*>`, 'gi');
+  } else if (['html', 'head', 'body', 'main', 'nav', 'header', 'footer'].includes(name)) {
+    muster = new RegExp(`<${name}(?:\\s[^<>]*)?>`, 'gi');
+  } else return null;
+  const funde = [...content.matchAll(muster)];
+  if (funde.length !== 1) return null;
+  const f = funde[0];
+  return { content: content.slice(0, f.index) + rT + content.slice(f.index + f[0].length), added: 1, removed: 1 };
 }
 
 // Zeilen, die in SEARCH und REPLACE am Anfang bzw. Ende gleich sind, ändern nichts —
@@ -2879,7 +2971,7 @@ function extractProse(text) {
   let t = String(text)
     .replace(/```[\s\S]*?```/g, ' ')                                                                  // fertige Codeblöcke
     .replace(/```[\s\S]*$/, ' ')                                                                      // abgeschnittener Block
-    .replace(/^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*?^[^\S\n]*>{4,10}[^\S\n]*REPLACE[^\n]*$/gm, ' ')  // nackte SR-Blöcke
+    .replace(/^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*?^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE[^\n]*|[^\S\n]+[^\s<>=][^\n]*)$/gm, ' ')  // nackte SR-Blöcke
     .replace(/^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*$/m, ' ')                                         // abgeschnittener SR-Block
     .replace(/^[^\S\n]*[<>=]{4,10}[^\n]*$/gm, '')                                                    // übrige Marker
     .replace(/^#{1,6}\s*/gm, '')                                                                      // Überschriften
@@ -3012,7 +3104,7 @@ const SR_MARKER = /^[^\S\n]*<{4,10}[^\S\n]*SEARCH/m;
 function hatOffenenSRBlock(text) {
   const s = [...String(text).matchAll(/^[^\S\n]*<{4,10}[^\S\n]*SEARCH/gm)].pop();
   if (!s) return false;
-  return !/^[^\S\n]*>{4,10}[^\S\n]*REPLACE/m.test(text.slice(s.index));
+  return !/^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE|[^\S\n]+[^\s<>=])/m.test(text.slice(s.index));
 }
 
 // Dateinamen erkennen — im Fence-Bezeichner (```script.js, ```html:index.html,
@@ -3095,7 +3187,7 @@ function parseSRBlocks(text) {
 
   // Tolerant: 4–10 Markerzeichen, beliebiger Text hinter SEARCH/REPLACE (Modelle
   // hängen gern den Dateinamen an), Leerzeichen hinter =======, leere Abschnitte.
-  const blockPattern = /^[^\S\n]*<{4,10}[^\S\n]*SEARCH([^\n]*)\n([\s\S]*?)^[^\S\n]*={4,10}[^\S\n]*\n([\s\S]*?)^[^\S\n]*>{4,10}[^\S\n]*REPLACE[^\n]*$/gm;
+  const blockPattern = /^[^\S\n]*<{4,10}[^\S\n]*SEARCH([^\n]*)\n([\s\S]*?)^[^\S\n]*={4,10}[^\S\n]*\n([\s\S]*?)^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE[^\n]*|[^\S\n]+[^\s<>=][^\n]*)$/gm;
   const fences = [...norm.matchAll(/^[^\S\n]*```([^\n]*)$/gm)];
 
   const bloecke = [];
@@ -3214,7 +3306,7 @@ function verlaufOhneCode(text) {
   return String(text)
     .replace(/^[^\S\n]*(`{3,})[^\S\n]*([^\n`]*)\n[\s\S]*?(?:^[^\S\n]*\1`*[^\S\n]*$|(?![\s\S]))/gm,
       (_, f, info) => `[Code${info.trim() ? ' für ' + info.trim() : ''} — hier ausgeblendet]`)
-    .replace(/^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*?(?:^[^\S\n]*>{4,10}[^\S\n]*REPLACE[^\n]*$|(?![\s\S]))/gm,
+    .replace(/^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*?(?:^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE[^\n]*|[^\S\n]+[^\s<>=][^\n]*)$|(?![\s\S]))/gm,
       '[SEARCH/REPLACE — hier ausgeblendet]')
     .replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -3226,7 +3318,7 @@ function antwortFuerChat(text) {
   return String(text)
     .split(/(^[^\S\n]*```[^\n]*\n[\s\S]*?(?:^[^\S\n]*```[^\S\n]*$|(?![\s\S])))/m)
     .map((teil, i) => i % 2 ? teil : teil.replace(
-      /(^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*?^[^\S\n]*>{4,10}[^\S\n]*REPLACE[^\n]*$)/gm, '```\n$1\n```'))
+      /(^[^\S\n]*<{4,10}[^\S\n]*SEARCH[\s\S]*?^[^\S\n]*>{4,10}(?:[^\S\n]*REPLACE[^\n]*|[^\S\n]+[^\s<>=][^\n]*)$)/gm, '```\n$1\n```'))
     .join('');
 }
 
@@ -3784,6 +3876,7 @@ async function sendMessage() {
       // anlegen und auf der Startseite verlinken"). Ohne beides: genau ein Codeblock
       // für die aktive Datei oder Fragmente, die sich im Code verankern lassen.
       // Basis ist der Stand VOR dem Streaming — das hat die Zieldatei evtl. schon verändert.
+      const spaeterHinweise = [];   // App-Hinweise, die nach Frage + Antwort in den Verlauf kommen
       const basisVon = p => (p === agent.srStreamPfad && agent.srStreamBase !== null)
         ? agent.srStreamBase
         : (vfs[p] && !vfs[p].binary ? vfs[p].content : null);
@@ -3866,6 +3959,14 @@ async function sendMessage() {
         // gar nicht dorthin gehören — Endstand deshalb immer aus der Basis setzen.
         if (!srResult.dateien.has(agent.srStreamPfad)) streamZielZuruecksetzen(agent);
         for (const [pfad, d] of srResult.dateien) {
+          // REPLACE = was schon drinsteht: ehrlich sagen statt „✓ aktualisiert" (Bugreport
+          // 2026-12-03 — das Modell hatte SEARCH und REPLACE vertauscht).
+          if (!d.neu && d.content === basisVon(pfad)) {
+            setzeDatei(pfad, d.content);
+            sysMsgHtml(`ℹ Das Modell wollte ${pfad} ändern, aber sein Ergebnis steht schon genau so drin — nichts geändert. Beschreib nochmal genau, was anders werden soll.`);
+            spaeterHinweise.push({ role: 'app', text: `Die letzte Antwort hat ${pfad} NICHT verändert: der REPLACE-Text stand schon so in der Datei. Der Schüler wollte aber eine Änderung — lies die Datei unter PROJEKTDATEIEN genau.` });
+            continue;
+          }
           merkeUndo(agent, pfad, d.neu ? '' : basisVon(pfad));
           setzeDatei(pfad, d.content);
           sysMsgHtml(`✓ ${d.count} Stelle(n) in ${pfad} ${d.neu ? 'angelegt' : 'aktualisiert'} &nbsp;<span style="color:#4caf50">+${d.added}</span> <span style="color:#f44336">−${d.removed}</span>`);
@@ -3995,6 +4096,7 @@ async function sendMessage() {
 
       agent.chatHistory.push({ role: 'user', text });
       agent.chatHistory.push({ role: 'bot',  text: data.text });
+      agent.chatHistory.push(...spaeterHinweise);
       // Sonst hält das Modell seine gescheiterte Änderung für angewendet und sucht in der
       // nächsten Antwort nach deren REPLACE-Text — eine Kette von Fehlschlägen (2026-11-26).
       if (SR_MARKER.test(data.text) && !srResult) {

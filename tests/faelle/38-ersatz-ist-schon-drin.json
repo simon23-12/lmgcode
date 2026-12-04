@@ -1,0 +1,35 @@
+{
+  "titel": "SEARCH und REPLACE vertauscht: Ergebnis = aktueller Stand → ehrlich 'nichts geändert' melden, Modell im Verlauf informieren",
+  "quelle": "Bugreport #8 2026-12-03 (Gemini 3.5 Flash Lite), nachgebaut",
+  "dateien": {
+    "index.html": "<!DOCTYPE html>\n<html lang=\"de\">\n<body class=\"bg-black bg-[url('https://example.org/a.jpg')] bg-cover\">\n<h1>Gründer</h1>\n</body>\n</html>"
+  },
+  "aktiv": "index.html",
+  "modell": "geminiflashlite35",
+  "frage": "mach das andere bild als hintergrund",
+  "antworten": [
+    {
+      "text": "<<<<<<< SEARCH\n<body class=\"bg-black bg-[url('https://example.org/b.jpg')] bg-cover\">\n=======\n<body class=\"bg-black bg-[url('https://example.org/a.jpg')] bg-cover\">\n>>>>>>> REPLACE\n\nUrsprüngliches Hintergrundbild wiederhergestellt."
+    }
+  ],
+  "erwartet": {
+    "dateien": {
+      "index.html": {
+        "unveraendert": true
+      }
+    },
+    "chatEnthaelt": [
+      "nichts geändert"
+    ],
+    "chatEnthaeltNicht": [
+      "✓"
+    ],
+    "verlaufEnthaelt": [
+      "NICHT verändert"
+    ],
+    "keineNeuenDateien": true,
+    "requests": [
+      "geminiflashlite35"
+    ]
+  }
+}
